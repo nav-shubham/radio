@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RADIO // Global Radio Player</title>
+  <meta name="description" content="Minimal, real-time global internet radio player with interactive map and quick search." />
+
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <!-- Leaflet MarkerCluster CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
+
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <!-- App Custom CSS -->
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+</head>
+<body>
+
+  <div id="app" class="app-container">
+    <!-- STICKY TOP HEADER -->
+    <header class="top-header">
+      <div class="header-left">
+        <a href="#" class="brand-logo" id="logoLink">
+          <span class="logo-symbol">RADIO</span>
+          <span class="logo-slash">//</span>
+          <span class="live-dot" title="Live Proxy Connected"></span>
+        </a>
+      </div>
+
+      <div class="header-center">
+        <button class="cmd-k-btn" id="openSearchBtn" title="Quick Search (Cmd+K / Ctrl+K)">
+          <i data-lucide="search" class="icon-sm"></i>
+          <span>Search stations...</span>
+          <kbd class="kbd-badge"><span class="cmd-symbol">⌘</span>K</kbd>
+        </button>
+      </div>
+
+      <div class="header-right">
+        <button class="header-btn" id="favoritesTabBtn" title="View Favorited Stations">
+          <i data-lucide="heart" class="icon-sm heart-icon"></i>
+          <span>Favorites</span>
+          <span class="fav-count-badge" id="favCountBadge">0</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- MAIN CONTENT AREA (SPLIT GRID & MAP) -->
+    <main class="main-content">
+      
+      <!-- LEFT 40%: STATIONS GRID PANEL -->
+      <section class="left-panel" id="leftPanel">
+        <!-- Sub-header & Quick Search Bar -->
+        <div class="panel-toolbar">
+          <div class="search-input-wrapper">
+            <i data-lucide="search" class="icon-sm search-icon"></i>
+            <input type="text" id="panelSearchInput" placeholder="Filter by name, country, tag..." autocomplete="off" />
+            <button class="clear-search-btn hidden" id="clearSearchBtn" title="Clear search">
+              <i data-lucide="x" class="icon-xs"></i>
+            </button>
+          </div>
+
+          <div class="toolbar-actions">
+            <button class="icon-text-btn" id="toggleFilterPanelBtn" title="Toggle Filters">
+              <i data-lucide="sliders-horizontal" class="icon-sm"></i>
+              <span>Filters</span>
+              <span class="filter-count-badge hidden" id="activeFilterBadge">0</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- COLLAPSIBLE FILTER PANEL -->
+        <div class="filter-panel hidden" id="filterPanel">
+          <!-- Bitrate Segmented Control -->
+          <div class="filter-row">
+            <span class="filter-label">Quality:</span>
+            <div class="segmented-control" id="bitrateSegmentedControl">
+              <button class="segment-btn active" data-bitrate="all">All</button>
+              <button class="segment-btn" data-bitrate="high">192+ kbps</button>
+              <button class="segment-btn" data-bitrate="mid">128-191 kbps</button>
+              <button class="segment-btn" data-bitrate="low">&lt; 128 kbps</button>
+            </div>
+          </div>
+
+          <!-- Country Filter Dropdown -->
+          <div class="filter-row">
+            <span class="filter-label">Country:</span>
+            <select id="countrySelect" class="filter-select">
+              <option value="all">All Countries</option>
+              <!-- Dynamically populated options -->
+            </select>
+
+            <span class="filter-label" style="margin-left: 12px;">Sort:</span>
+            <select id="sortSelect" class="filter-select">
+              <option value="clicks">Most Popular</option>
+              <option value="votes">Top Voted</option>
+              <option value="name">Name (A-Z)</option>
+              <option value="bitrate">Bitrate (High-Low)</option>
+            </select>
+          </div>
+
+          <!-- Tags Quick Chips -->
+          <div class="filter-row tags-row">
+            <span class="filter-label">Genre:</span>
+            <div class="tags-container" id="popularTagsContainer">
+              <!-- Dynamically populated top genre pills -->
+            </div>
+          </div>
+        </div>
+
+        <!-- View Info & Active Filter Pills Bar -->
+        <div class="panel-subbar">
+          <div class="subbar-info">
+            <h2 id="viewTitle">All Stations</h2>
+            <span class="station-count-pill" id="stationCountPill">0 stations</span>
+          </div>
+
+          <div class="pills-container" id="pillsContainer"></div>
+
+          <button class="clear-all-link hidden" id="clearAllFiltersBtn">Reset All</button>
+        </div>
+
+        <!-- Stations Grid -->
+        <div class="stations-grid" id="stationsGrid">
+          <div class="skeleton-card"></div>
+          <div class="skeleton-card"></div>
+          <div class="skeleton-card"></div>
+          <div class="skeleton-card"></div>
+          <div class="skeleton-card"></div>
+          <div class="skeleton-card"></div>
+        </div>
+
+        <!-- Empty State -->
+        <div class="empty-state hidden" id="emptyState">
+          <i data-lucide="radio-tower" class="empty-icon"></i>
+          <h3>No stations found</h3>
+          <p>Try adjusting your search criteria or resetting active filters.</p>
+          <button class="btn btn-primary" id="emptyResetBtn">Reset Filters</button>
+        </div>
+      </section>
+
+      <!-- RIGHT 60%: LEAFLET WORLD MAP -->
+      <section class="right-panel" id="rightPanel">
+        <div id="map" class="leaflet-map-container"></div>
+        <div class="map-status-overlay" id="mapStatusOverlay">
+          <i data-lucide="map-pin" class="icon-xs"></i>
+          <span id="mapCountText">0 markers plotted</span>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- FIXED BOTTOM PLAYER BAR -->
+    <footer class="bottom-player-bar" id="playerBar">
+      <div class="player-left">
+        <div class="station-avatar" id="playerAvatar">
+          <span class="avatar-flag" id="playerFlag">📻</span>
+        </div>
+        <div class="station-meta">
+          <div class="meta-title-row">
+            <h4 id="playerStationName">Select a station</h4>
+            <span class="badge codec-badge hidden" id="playerCodecBadge">128k</span>
+          </div>
+          <p class="meta-subtitle" id="playerSubtitle">Click any station card or map pin to start playing</p>
+        </div>
+      </div>
+
+      <div class="player-center">
+        <div class="controls-row">
+          <button class="player-control-btn" id="prevBtn" title="Previous Station">
+            <i data-lucide="skip-back" class="icon-md"></i>
+          </button>
+          
+          <button class="player-control-btn play-btn" id="playPauseBtn" title="Play/Pause">
+            <i data-lucide="play" class="icon-lg" id="playIcon"></i>
+            <i data-lucide="pause" class="icon-lg hidden" id="pauseIcon"></i>
+            <div class="spinner hidden" id="bufferingSpinner"></div>
+          </button>
+
+          <button class="player-control-btn" id="nextBtn" title="Next Station">
+            <i data-lucide="skip-forward" class="icon-md"></i>
+          </button>
+        </div>
+
+        <div class="visualizer-row">
+          <div class="eq-visualizer hidden" id="eqVisualizer">
+            <span class="eq-bar"></span>
+            <span class="eq-bar"></span>
+            <span class="eq-bar"></span>
+            <span class="eq-bar"></span>
+          </div>
+          <span class="status-text" id="playerStatusText">Ready</span>
+        </div>
+      </div>
+
+      <div class="player-right">
+        <!-- Sleep Timer -->
+        <div class="sleep-timer-wrapper">
+          <button class="player-icon-btn" id="sleepTimerBtn" title="Sleep Timer">
+            <i data-lucide="moon" class="icon-sm"></i>
+            <span class="sleep-badge hidden" id="sleepBadge">Off</span>
+          </button>
+          
+          <div class="sleep-menu hidden" id="sleepMenu">
+            <div class="menu-header">Sleep Timer</div>
+            <button class="menu-item" data-minutes="0">Off</button>
+            <button class="menu-item" data-minutes="15">15 minutes</button>
+            <button class="menu-item" data-minutes="30">30 minutes</button>
+            <button class="menu-item" data-minutes="60">60 minutes</button>
+            <button class="menu-item" data-minutes="90">90 minutes</button>
+          </div>
+        </div>
+
+        <!-- Favorite Toggle -->
+        <button class="player-icon-btn" id="playerFavBtn" title="Favorite Station">
+          <i data-lucide="heart" class="icon-sm" id="playerHeartIcon"></i>
+        </button>
+
+        <!-- Volume Control -->
+        <div class="volume-wrapper">
+          <button class="player-icon-btn" id="muteBtn" title="Mute/Unmute">
+            <i data-lucide="volume-2" class="icon-sm" id="volumeIcon"></i>
+          </button>
+          <input type="range" id="volumeSlider" class="volume-slider" min="0" max="1" step="0.01" value="0.8" title="Volume" />
+        </div>
+      </div>
+    </footer>
+
+    <!-- CMD+K SEARCH MODAL -->
+    <div class="modal-backdrop hidden" id="searchModal">
+      <div class="modal-box">
+        <div class="modal-header">
+          <i data-lucide="search" class="icon-md search-modal-icon"></i>
+          <input type="text" id="modalSearchInput" placeholder="Search by station name, country, or tag..." autocomplete="off" />
+          <kbd class="esc-badge">ESC</kbd>
+        </div>
+
+        <div class="modal-results scrollable-list" id="modalSearchResults">
+          <!-- Dynamically populated keyboard nav results -->
+        </div>
+
+        <div class="modal-footer">
+          <span class="shortcut-tip"><kbd>↑</kbd> <kbd>↓</kbd> Navigate</span>
+          <span class="shortcut-tip"><kbd>↵</kbd> Play</span>
+          <span class="shortcut-tip"><kbd>ESC</kbd> Close</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- TOAST CONTAINER -->
+    <div class="toast-container" id="toastContainer"></div>
+
+    <!-- AUDIO ELEMENT -->
+    <audio id="audioPlayer" preload="none"></audio>
+  </div>
+
+  <!-- Leaflet JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <!-- Leaflet MarkerCluster JS -->
+  <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+
+  <!-- App Custom JS -->
+  <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+</body>
+</html>

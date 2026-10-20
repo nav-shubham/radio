@@ -1,0 +1,62 @@
+# Build Prompt: Global Radio Web App (Flask, local hosting)
+
+Single-process Flask app, vanilla JS frontend, white minimal Linear/Vercel aesthetic. Runs locally with `python app.py` — no build step, no external hosting.
+
+## Stack
+- Backend: Flask (Python 3), single `app.py`, serves one HTML page + static assets
+- Frontend: vanilla JS (no bundler, no npm) — plain `<script>` files in `/static/js/`
+- Map: Leaflet + Leaflet.markercluster loaded via CDN `<script>`/`<link>` tags (no npm install)
+- Font: Inter from Google Fonts `<link>`
+- CSS: hand-written, single `/static/css/style.css`
+- No React/Vue, no Tailwind, no other UI libs
+
+## Project layout
+```
+radio-app/
+  app.py
+  requirements.txt          # flask, requests
+  templates/
+    index.html
+  static/
+    css/style.css
+    js/main.js
+```
+
+## Data
+- On startup, frontend calls a small Flask proxy route, e.g. `GET /api/stations`, which:
+  - Server-side fetches `https://de1.api.radio-browser.info/json/stations/topclick/500` (using `requests`, avoids any CORS concerns since it's server-to-server)
+  - Filters: keep only entries with `url_resolved` starting `https://`, non-empty `name`, `codec != "UNKNOWN"`
+  - Returns filtered JSON to the frontend
+  - Cache the result in memory for a few minutes so repeated page loads don't hammer the upstream API
+- All data fetched at runtime — no fixtures/mock JSON committed to the repo
+
+## Layout
+- Sticky top header: "RADIO //" logo, "♥ count" link, "⌘K" hint badge
+- Main split: left 40% scrollable 3-col card grid (flag emoji + name + tag pills + play button per card), right 60% Leaflet world map with clustered markers
+- Fixed bottom player bar: current station info + play/pause/prev/next + volume slider + ♥ + 💤 sleep timer
+
+## Playback
+- Single document-level `<audio>` element
+- Click card or marker → swap `src` to `url_resolved` → play
+- On `error` event: toast "Station unavailable" + auto-skip after 1.5s
+
+## Interactions
+- Cmd/Ctrl+K → centered search modal, fuzzy filter by name/country/tag, ↑↓ to navigate, Enter to play, Esc to close
+- Toggleable filter sidebar with checkboxes: country (top 30), tag (top 30), bitrate buckets
+- Sleep timer dropdown: 15/30/60/90 min → `setTimeout` pauses audio
+- Favorites: `localStorage` key `radio.favorites` (uuid array), "Favorites" tab filter
+- Last-played: `localStorage` key `radio.lastPlayed`, restored (not auto-played) on next visit
+
+## Visual
+- White `#fff` bg, text `#111`, secondary `#888`, borders `#eee`, 8px card radius, 150ms hover transitions
+
+## Local hosting
+- `pip install -r requirements.txt`
+- `python app.py` runs a dev server on `http://localhost:5000`
+- Flask serves `templates/index.html` at `/` and static JS/CSS from `/static/`
+- No deployment target needed — this is for local use only
+
+## Hard constraints
+- Python backend is a thin proxy only (station fetch + filtering) — all UI logic stays in vanilla JS
+- No build tooling (no Vite, no npm) — CDN links for Leaflet
+- Must run with nothing but `pip install` + `python app.py`
